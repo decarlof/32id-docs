@@ -206,6 +206,14 @@ screen plus a **Coded Aperture** section with ``Range X`` / ``Range Y``
 (``UpCntr-3`` / ``UpCntr-4``) and the FPGA prefix. Its PSO and
 interlaced counters read the ``32idMZ2`` board.
 
+.. figure:: ../manual/img/tomoscan_coded_medm.png
+   :align: center
+   :width: 70%
+
+   ``tomoScan_CODED_32ID_main.adl`` during a 100-projection scan with a
+   20 µm × 20 µm random window and a 50 ms settle time. The Jena X / Y
+   pulse counters advance together with the PSO counter.
+
 The server writes its log to ``tomoscan.log`` in the IOC directory
 (appended, not in ``~/logs``)::
 
