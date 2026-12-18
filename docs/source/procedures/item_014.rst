@@ -16,9 +16,11 @@ There are two ways to run it:
   ``nv200_trigger_step_tomoscan.py`` runs in its own terminal next to
   the ordinary ``32id:TomoScan``. This is how coded-aperture data has
   been collected at 32-ID.
-- **Method B, ``TomoScanCODED32ID`` (not yet tested on the
-  beamline).** A dedicated tomoscan IOC, ``32id:TomoScanCODED:``,
-  does everything itself and writes the positions into the HDF file.
+- **Method B, ``TomoScanCODED32ID`` (first beamline scans
+  2026-12-17).** A dedicated tomoscan IOC, ``32id:TomoScanCODED:``,
+  does everything itself, writes the positions into the HDF file, and
+  checks them at the end of every scan. It has its own screen with the
+  piezo range and settle time.
 
 Never run the two together, and never run either while the
 ``JenaNV200D`` EPICS IOC is running: each NV200D accepts only one Telnet
@@ -86,9 +88,10 @@ Preconditions
   or ``~/scripts/JenaNV200D_IOC_stop.sh``.
 - **Both controllers answer:** ``ping 10.54.102.8`` and
   ``ping 10.54.102.46``.
-- **Work on ``maxwell`` or ``txm4``.** The piezos, the softGlue board
-  and the tomoscan PVs are on the 32-ID private subnet, which
-  ``txmthree`` cannot reach.
+- **Work on ``gauss``, ``maxwell`` or ``txm4``.** The piezos, the
+  softGlue board and the tomoscan PVs are on the 32-ID private subnet,
+  which ``txmthree`` cannot reach. The first Method B scans were run
+  from ``gauss`` (``10.54.102.10``), the detector host.
 - **Method B only:** the tomoscan server runs in the dedicated conda
   env ``tomoscan-coded``, not in the regular ``tomoscan`` env. See
   `The tomoscan-coded conda env`_ below.
@@ -175,35 +178,121 @@ restart the ``JenaNV200D`` IOC if you need manual piezo control::
     /net/s32dserv/xorApps/epics/synApps_6_3/ioc/JenaNV200D/iocBoot/iocJenaNV200D/softioc/JenaNV200D.pl start
 
 
-To run — Method B (``TomoScanCODED32ID``, untested)
-----------------------------------------------------
+To run — Method B (``TomoScanCODED32ID``)
+------------------------------------------
 
-Stop the side script (if running) and the regular ``32id:TomoScan``
-server, so neither touches the piezos or the PSO. Then start the CODED
-IOC, its tomoscan server and its screen from
-``~/epics/synApps/support/tomoscan/iocBoot/iocTomoScanCODED_32ID``::
+Stop the side script (if running), the regular ``32id:TomoScan``
+server and its IOC, so nothing else touches the camera, the rotation
+stage, the PSO or the piezos. Then, from
+``~/epics/synApps/support/tomoscan/iocBoot/iocTomoScanCODED_32ID``,
+start the CODED IOC and its server in two terminals, and its screen.
+The login shell is tcsh, so type ``bash`` first::
 
-    usertxm@txm4 .../iocTomoScanCODED_32ID $ ./start_IOC                    # EPICS IOC, 32id:TomoScanCODED:
-    usertxm@txm4 .../iocTomoScanCODED_32ID $ conda activate tomoscan-coded
-    (tomoscan-coded) usertxm@txm4 .../iocTomoScanCODED_32ID $ python -i start_tomoscan.py   # Python server
-    usertxm@txm4 .../iocTomoScanCODED_32ID $ ./start_medm                   # control screen
+    usertxm@gauss .../iocTomoScanCODED_32ID $ ./start_IOC                    # terminal 1: EPICS IOC, 32id:TomoScanCODED:
+    usertxm@gauss .../iocTomoScanCODED_32ID $ source ~/conda/anaconda/etc/profile.d/conda.sh
+    usertxm@gauss .../iocTomoScanCODED_32ID $ conda activate tomoscan-coded
+    (tomoscan-coded) usertxm@gauss .../iocTomoScanCODED_32ID $ python -i start_tomoscan.py   # terminal 2: Python server
+    usertxm@gauss .../iocTomoScanCODED_32ID $ ./start_medm                   # control screen
 
-The Python server must run in ``tomoscan-coded``; in the regular
-``tomoscan`` env it stops at ``ModuleNotFoundError: No module named
-'nv200'``.
+Start the server after the IOC shows its ``epics>`` prompt. The server
+must run in ``tomoscan-coded``; in the regular ``tomoscan`` env it stops
+at ``ModuleNotFoundError: No module named 'nv200'``. To stop: ``exit``
+at the IOC prompt, ``exit()`` in the server.
 
-Run scans from that screen as usual. For every scan the class sets the
-two delays from the exposure, draws 1024 new random positions over each
-actuator's stroke, arms both piezos, and at the end writes the position
-of every captured projection to ``/instrument/coded_aperture/x`` and
-``/y`` in the HDF file. It then hands the piezos back to serial control
-and closes the connections.
+``start_medm`` opens ``tomoScan_CODED_32ID_main.adl``: the 32-ID main
+screen plus a **Coded Aperture** section with ``Range X`` / ``Range Y``
+(``CodedRangeX`` / ``CodedRangeY``), ``Settle (ms)``
+(``CodedSettleTime``), the live X and Y piezo trigger counters
+(``UpCntr-3`` / ``UpCntr-4``) and the FPGA prefix. Its PSO and
+interlaced counters read the ``32idMZ2`` board.
 
-On the first runs, check the tomoscan log for ``CODED aperture piezo
-X: 1024 positions in [...] um armed`` (and Y), and the HDF file for
-the two datasets. If the log says ``Failed to arm coded-aperture
-piezos; this scan runs without them``, the scan ran with a stationary
-aperture and no positions were written: see `Failure modes`_.
+The server writes its log to ``tomoscan.log`` in the IOC directory
+(appended, not in ``~/logs``)::
+
+    ~/epics/synApps/support/tomoscan/iocBoot/iocTomoScanCODED_32ID/tomoscan.log
+
+First-time setup of the CODED IOC
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+The CODED IOC had never saved its settings before 2026-12-17, and the
+defaults in its substitutions file are stale. On a fresh IOC check the
+following on its screen (autosave keeps them afterwards):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 35 35
+
+   * - PV (``32id:TomoScanCODED:`` …)
+     - Value
+     - Why
+   * - ``SampleXPVName`` / ``SampleYPVName``
+     - ``32idbTXM:mcs2:c4:m1`` / ``m2``
+     - The default ``32idbTXM:mcs:c2:m1`` / ``m2`` is the old sample
+       stage, whose controller no longer answers. ``begin_scan`` re-zeroes
+       these motors, waits 60 s for the dead one, and leaves its
+       ``.SET`` field in **Set** mode: put it back with ``caput
+       32idbTXM:mcs:c2:m1.SET 0``.
+   * - ``SampleTopXPVName`` / ``SampleTopZPVName``
+     - ``32idbTXM:mcs2:c4:m1`` / ``m2``
+     - Not used by the class; any PV that exists avoids a ``not
+       connected`` warning at server start.
+   * - ``BeamReadyPVName``
+     - ``SR-ACIS:32ID:FesPermitM``
+     - Not used by the class; ``ACIS:ShutterPermit`` does not exist.
+   * - ``DetectorTopDir``
+     - ``/gdata/dm/32ID/2026-12`` (the run's month folder)
+     - See below.
+   * - ``FileName``
+     - ``data/<name>``
+     - See below. A character array: set it with ``caput -S`` or on
+       the screen.
+
+**Saving under /gdata.** The server rebuilds ``FilePath`` at the start
+of every scan as ``DetectorTopDir/<ExperimentYearMonth>-<UserLastName>-<ProposalNumber>``.
+Under ``/gdata/dm/32ID`` the experiment folders sit in a month folder,
+``2026-12/2026-12-Mokso-1025882/``, and ``usertxm`` can write only in
+its ``data/`` subfolder. So ``DetectorTopDir`` names the month folder
+and ``data/`` goes in front of the file name::
+
+    caput 32id:TomoScanCODED:DetectorTopDir /gdata/dm/32ID/2026-12
+    caput -S 32id:TomoScanCODED:FileName data/test_coded
+
+which writes ``/gdata/dm/32ID/2026-12/2026-12-Mokso-1025882/data/test_coded_NNN.h5``.
+Writing to a folder that does not exist, or is not writable, shows as
+``FilePathExists_RBV = No`` and ``Write error`` in the log, and the scan
+aborts at the dark fields.
+
+What the class does in every scan
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1. Sets the frame time to at least exposure + ``CodedSettleTime`` (see
+   Parameters) and logs ``piezo step window ... ms``.
+2. Sets the two softGlue delays to the exposure.
+3. Builds 1024 positions per axis: slot 0 is the middle of the stroke
+   (50 µm); slots 1–1023 are uniform random in a window of width
+   ``CodedRangeX`` / ``CodedRangeY`` centred on 50 µm. Arms both
+   piezos; each settles at slot 0, so the aperture is centred for the
+   dark and flat fields taken before the projections and for the first
+   projection. Log: ``CODED aperture piezo X: start 50.000 um, then 1023
+   random positions in [...] um (range ... um) armed; now at ...,
+   after 0.5 s 50.000 um`` (and Y).
+4. Projection *k* is exposed at slot *k* (mod 1024); each trigger moves
+   the aperture to the next slot during the readout.
+5. At the end, writes ``/instrument/coded_aperture/x`` and ``/y`` (one
+   value per captured projection), the full programmed buffers
+   ``buffer_x`` / ``buffer_y``, and the ranges used as the attributes
+   ``range_x_um`` / ``range_y_um``.
+6. Checks the mapping: the slot each piezo stopped at must be the one
+   predicted from the softGlue trigger counts since arming. Log, for X
+   and Y: ``stopped at ... = slot N ... after N triggers, as expected;
+   HDF positions OK``. Otherwise it logs an **ERROR** saying the HDF
+   positions are wrong for that scan.
+7. Hands the piezos back to serial control at 0 µm and closes the
+   connections, so the ``JenaNV200D`` IOC can be restarted.
+
+If the log says ``Failed to arm coded-aperture piezos; this scan runs
+without them``, the scan ran with a stationary aperture and no positions
+were written: see `Failure modes`_.
 
 
 Parameters
@@ -238,9 +327,22 @@ Parameters
    * - ``ExposureTime``
      - tomoscan
      - Also sets the piezo step delay (1 s → ``10000000`` × 100 ns).
-       Each step must settle within the readout gap before the next
-       exposure, so very short exposures with long random jumps may
-       blur the first part of the next frame.
+       Each step must settle in the gap before the next exposure. For
+       the Oryx 310S9M tomoscan sets the frame time to exposure × 1.2,
+       a gap of only 20 ms at 0.1 s exposure; Method B lengthens it with
+       ``CodedSettleTime``, Method A does not.
+   * - ``CodedRangeX`` / ``CodedRangeY``
+     - CODED screen (B)
+     - Full width (µm) of the random window, centred on 50 µm. 100 =
+       full stroke (default), 20 = 40–60 µm, 0 = aperture fixed at the
+       centre. Read at the start of each scan.
+   * - ``CodedSettleTime``
+     - CODED screen (B)
+     - Minimum gap (ms) between exposures for the piezo step, default
+       50. The frame time becomes at least exposure + settle time, so
+       the rotation slows for exposures under about 0.25 s only. The
+       settle time of the piezos has not been measured; 0 restores the
+       plain tomoscan timing.
    * - ``NumAngles``
      - tomoscan
      - Number of projections; see ``--n``.
@@ -311,8 +413,10 @@ Postconditions
 - After the script exits, both piezos are at 0 µm in closed loop,
   under serial control, ready for the ``JenaNV200D`` IOC.
 - Method B: the HDF file has ``/instrument/coded_aperture/x`` and
-  ``/y``, one value per captured projection; there is no positions file
-  or log.
+  ``/y`` (one value per captured projection), ``buffer_x`` /
+  ``buffer_y`` and the ``range_x_um`` / ``range_y_um`` attributes; the
+  first projection is at 50.0 / 50.0. ``tomoscan.log`` has the two
+  ``HDF positions OK`` lines. There is no positions file.
 
 
 Failure modes
@@ -359,6 +463,25 @@ Failure modes
    * - Method B: a fix pulled into the tomoscan repo has no effect.
      - ``pip install .`` was run in the ``tomoscan`` env only. Run it
        in ``tomoscan-coded`` too, then restart the server.
+   * - Method B: the scan hangs 60 s at ``begin scan``.
+     - ``SampleXPVName`` points at the dead ``32idbTXM:mcs:c2:m1``. Set
+       the motor PVs (see First-time setup) and restart the server; put
+       ``32idbTXM:mcs:c2:m1.SET`` back to ``0``.
+   * - Method B: ``FilePathExists_RBV = No``, ``Write error``, scan
+       aborted at the dark fields; ``FilePath`` shows ``Unknown/...``
+       or a folder that does not exist.
+     - Fix ``DetectorTopDir``, the user / proposal fields and
+       ``FileName`` (see Saving under /gdata).
+   * - Method B: ``ERROR: ... the HDF coded aperture positions are
+       WRONG for this scan``.
+     - The piezo did not stop at the slot predicted from the trigger
+       count (missed or extra triggers, or a playback change). Do not
+       use that scan's positions; check the trigger counters and the
+       wiring.
+   * - Method B: ``CodedRangeX unavailable; using the full piezo
+       stroke``.
+     - The IOC was started from an old database without the range PVs.
+       Restart the CODED IOC, then the server.
    * - The ``JenaNV200D`` MEDM screen is all white.
      - It was started on ``txmthree``. Start it on ``txm4`` or
        ``maxwell``.
@@ -376,5 +499,13 @@ Notes
 - ``captured`` in the log is the file plugin's ``NumCaptured_RBV``; it
   has not yet been confirmed to count projections only, so treat it as
   a hint that a scan ran short.
-- Method B was corrected on 2026-12-16 to match Method A and the
-  ``32idMZ2`` board, but has not been run on the beamline yet.
+- Method B ran on the beamline on 2026-12-17 from ``gauss``. Scans
+  ``test_coded_097`` (10 projections) and ``test_coded_098`` (100)
+  passed every check; a scan of more than 1024 projections has not been
+  checked yet, so Method A stays the production path until it has.
+- Scans ``test_coded_094`` – ``096`` (2026-12-17) have the
+  positions in the HDF file **shifted by one projection**: do not use
+  them. They were taken while the start position was being changed, and
+  showed that in ``WAVEFORM_STEP`` mode the armed NV200D settles at the
+  waveform's *loop-start* slot, not at ``start_index``. Both methods now
+  use loop start 0, for which projection *k* is at slot *k*.

@@ -153,10 +153,13 @@ never covered a scan.
    was corrected to match this procedure: ``GateDly-2`` / ``GateDly-3``,
    100 ns units, ``32idMZ2``, positions over the actuator stroke, and
    serial control restored at the end of each scan. It draws new random
-   positions for every scan. It has **not yet been run on the
-   beamline**; until it has, the side script above is the production
-   path. Never run both at once: each NV200D accepts one Telnet
-   connection.
+   positions for every scan, starts the aperture at the centre of the
+   stroke, and checks at the end of every scan that the positions it
+   wrote match where the piezos actually went. It ran on the beamline on
+   2026-12-17 (10- and 100-projection scans, verified); until a scan of
+   more than 1024 projections has been checked, the side script above
+   stays the production path. See :doc:`item_014`, Method B. Never run
+   both at once: each NV200D accepts one Telnet connection.
 
 
 Name
