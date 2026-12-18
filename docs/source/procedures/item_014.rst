@@ -210,7 +210,7 @@ interlaced counters read the ``32idMZ2`` board.
    :align: center
    :width: 70%
 
-   ``tomoScan_CODED_32ID_main.adl`` during a 100-projection scan with a
+   ``tomoScan_CODED_32ID_main.adl`` after a 100-projection scan with a
    20 µm × 20 µm random window and a 50 ms settle time. The Jena X / Y
    pulse counters advance together with the PSO counter.
 
